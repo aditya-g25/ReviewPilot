@@ -67,7 +67,7 @@ def run_static_analyzers(
                         findings.append(
                             {
                                 "tool": "ruff",
-                                "rule_id": item.get("code", "RUFF"),
+                                "rule_id": str(item.get("code") or "RUFF"),
                                 "category": "Code Quality",
                                 "title": item.get("message", "Ruff lint finding"),
                                 "description": item.get("message", "Ruff static check"),
@@ -100,7 +100,7 @@ def run_static_analyzers(
                         findings.append(
                             {
                                 "tool": "bandit",
-                                "rule_id": item.get("test_id", "B000"),
+                                "rule_id": str(item.get("test_id") or "B000"),
                                 "category": "Security",
                                 "title": item.get("issue_text", "Bandit security finding"),
                                 "description": f"{item.get('issue_text', '')} (CWE: {item.get('issue_cwe', {}).get('id', 'N/A')})",

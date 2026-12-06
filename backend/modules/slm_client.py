@@ -11,7 +11,7 @@ from typing import Any
 
 @dataclass
 class SLMResult:
-    status: str  # "ok" | "unavailable" | "timeout" | "invalid_response" | "error"
+    status: str
     model_name: str
     classification: str
     confidence: float | None
@@ -20,6 +20,8 @@ class SLMResult:
     decision_text: str
     latency_ms: int
     token_usage: int | None = None
+    explanation: str = ""
+    recommendation: str = ""
 
 
 def _parse_slm_json(raw_text: str) -> dict[str, Any] | None:
@@ -57,12 +59,24 @@ def triage_with_slm(
     model = os.getenv("OLLAMA_SLM_MODEL", "").strip() or slm_model or "qwen2.5-coder:3b"
 
     prompt = (
-        "You are a Python code review triage model. Respond ONLY with valid JSON:\n"
-        '{"classification": "routine|complex|security_risk", '
+        "You are an expert Python code review assistant. "
+        "Analyze the finding using only the supplied code and metadata. "
+        "Do not invent missing context. Respond ONLY with valid JSON:\n"
+        '{'
+        '"classification": "routine|complex|security_risk", '
         '"confidence": 0.0, '
-        '"requires_escalation": true, '
-        '"summary": "concise 1-sentence technical assessment", '
-        '"escalation_reason": "why LLM escalation is or is not needed"}\n\n'
+        '"requires_escalation": false, '
+        '"summary": "short technical assessment", '
+        '"explanation": "Explain exactly what is wrong, why it matters, and how it could affect the program.", '
+        '"recommendation": "Give a specific, actionable way to fix the issue.", '
+        '"escalation_reason": "Explain why deeper LLM analysis is or is not needed."'
+        '}\n\n'
+        "Instructions:\n"
+        "- Base your explanation on the actual code snippet.\n"
+        "- Identify the relevant code behavior.\n"
+        "- Give a practical recommendation, not generic advice.\n"
+        "- Do not claim that code was executed or tested.\n"
+        "- Escalate uncertain, complex, or security-sensitive findings.\n\n"
         f"Rule: {finding['tool']}:{finding['rule_id']} | Severity: {finding['severity']} | Category: {finding.get('category')}\n"
         f"Function: {finding['function_name']} | Title: {finding['title']}\n"
         f"Snippet:\n{finding['code_snippet']}\n"
@@ -84,7 +98,7 @@ def triage_with_slm(
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=15.0) as resp:
+        with urllib.request.urlopen(req, timeout=120.0) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
     except urllib.error.URLError as exc:
         elapsed = int((time.perf_counter() - start) * 1000)
@@ -150,4 +164,6 @@ def triage_with_slm(
         decision_text=str(parsed.get("summary") or f"Ollama ({model}) classified finding."),
         latency_ms=elapsed,
         token_usage=total_tokens,
+        explanation=str(parsed.get("explanation") or parsed.get("summary") or ""),
+        recommendation=str(parsed.get("recommendation") or ""),
     )
